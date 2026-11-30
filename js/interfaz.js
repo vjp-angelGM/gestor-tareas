@@ -1,12 +1,13 @@
 // js/interfaz.js
 import { Tarea } from "./tarea.js";
 import {
-    tareas, contadorCategoria, DIAS_RECIENTE, REGEX_REFERENCIA,
+    tareas, DIAS_RECIENTE, REGEX_REFERENCIA,
     fechaLegible, diasDesde, anadirTarea,
     buscarPorTexto, ordenar, estadisticas, siguienteId
 } from "./logica.js";
 
 let criterio = "nombre";
+let datosCargados = false; // B2: todavía no han llegado los datos del JSON
 
 // --- UTILIDADES DEL PANEL ---
 function escribir(selector, texto) {
@@ -84,8 +85,10 @@ function pintar(coleccion) {
 
     contenedor.replaceChildren(...coleccion.map(crearTarjeta));
 
+    // Antes usaba contadorCategoria (calculado con los datos de datos.js).
+    // Ahora se calcula con las tareas que han llegado del JSON.
     if (resumen) {
-        resumen.textContent = `Hay ${coleccion.length} tareas (html: ${contadorCategoria.html}, javascript: ${contadorCategoria.javascript}, php: ${contadorCategoria.php}).`;
+        resumen.textContent = `Hay ${coleccion.length} tareas (${formatearRecuento(contarPor(coleccion, "categoria"))}).`;
     }
 
     if (mensaje) mensaje.hidden = coleccion.length !== 0 || tareas.length === 0;
@@ -119,6 +122,11 @@ function leerCookie(nombre) {
 
 // --- ACTUALIZAR ---
 function actualizar() {
+    // B3: los datos aún no han llegado
+    if (!datosCargados) {
+        return;
+    }
+
     const visibles = obtenerVisibles();
     pintar(ordenar(visibles, criterio));
     pintarEstadisticas(visibles);
@@ -140,6 +148,12 @@ function mostrarAviso(texto, tipo) {
 
 function manejarFormulario(evento) {
     evento.preventDefault();
+
+    // B3: aún no se pueden añadir tareas
+    if (!datosCargados) {
+        return;
+    }
+
     const form = evento.target;
 
     const referencia = form.elements.referencia.value.trim();
@@ -190,6 +204,27 @@ function manejarFormulario(evento) {
     actualizar();
 }
 
+// --- B2: CARGA DE DATOS CON FETCH ---
+function cargarDatos() {
+    fetch("datos/tareas.json") // ruta relativa al HTML
+        .then((respuesta) => {
+            if (!respuesta.ok) {
+                throw new Error(`No se pudo cargar tareas.json (HTTP ${respuesta.status})`);
+            }
+            return respuesta.json();
+        })
+        .then((lista) => {
+            // Convertimos cada objeto del JSON en una instancia de Tarea
+            tareas.length = 0;
+            for (const datos of lista) {
+                tareas.push(new Tarea(datos));
+            }
+            datosCargados = true;
+            actualizar(); // pinta cuando han llegado los datos
+        })
+        .catch((error) => console.error(error));
+}
+
 // --- INICIALIZACIÓN ---
 document.addEventListener("DOMContentLoaded", () => {
     // Botones de ordenación
@@ -209,6 +244,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const ordenGuardado = leerCookie("orden");
     criterio = ["nombre", "tiempo", "fecha"].includes(ordenGuardado) ? ordenGuardado : "nombre";
 
-    // Primera carga: pinta las tarjetas y las estadísticas
-    actualizar();
+    // Ya no se pinta aquí: se pinta cuando llegan los datos (B2)
+    cargarDatos();
 });
