@@ -1,4 +1,3 @@
-// js/interfaz.js
 import { Tarea } from "./tarea.js";
 import {
     tareas, DIAS_RECIENTE, REGEX_REFERENCIA,
@@ -7,15 +6,13 @@ import {
 } from "./logica.js";
 
 let criterio = "nombre";
-let datosCargados = false; // B2: todavía no han llegado los datos del JSON
+let datosCargados = false;
 
-// --- UTILIDADES DEL PANEL ---
 function escribir(selector, texto) {
     const el = document.querySelector(selector);
     if (el) el.textContent = texto;
 }
 
-// reduce: { alta: 2, media: 1 } -> "alta: 2, media: 1"
 function contarPor(coleccion, campo) {
     return coleccion.reduce((acc, t) => {
         acc[t[campo]] = (acc[t[campo]] || 0) + 1;
@@ -29,9 +26,8 @@ function formatearRecuento(recuento) {
         .join(", ") || "-";
 }
 
-// --- PINTAR EN PANTALLA ---
 function pintarEstadisticas(coleccion) {
-    const datos = estadisticas(coleccion); // de logica.js (puede ser null si no hay tareas)
+    const datos = estadisticas(coleccion);
 
     const total = datos ? datos.total : 0;
     const pendientes = datos ? datos.pendientes : 0;
@@ -44,7 +40,6 @@ function pintarEstadisticas(coleccion) {
     escribir("#estPrioridad", formatearRecuento(contarPor(coleccion, "prioridad")));
     escribir("#estCategoria", formatearRecuento(contarPor(coleccion, "categoria")));
 
-    // Opcional: solo se muestra si añades <dd id="estProxima"> en el panel
     const proxima = datos && datos.masProxima
         ? `${datos.masProxima.nombre} (${fechaLegible(datos.masProxima.fecha)})`
         : "ninguna";
@@ -60,7 +55,6 @@ function crearTarjeta(tarea) {
     const titulo = document.createElement("h3");
     titulo.textContent = tarea.nombre.trim();
 
-    // El texto lo genera la clase
     const detalle = document.createElement("p");
     detalle.textContent = tarea.descripcion();
 
@@ -76,7 +70,6 @@ function crearTarjeta(tarea) {
     return tarjeta;
 }
 
-// Pinta exactamente la colección que recibe (ya filtrada y ordenada)
 function pintar(coleccion) {
     const contenedor = document.querySelector("#contenedor");
     const resumen = document.querySelector("#resumen");
@@ -85,8 +78,6 @@ function pintar(coleccion) {
 
     contenedor.replaceChildren(...coleccion.map(crearTarjeta));
 
-    // Antes usaba contadorCategoria (calculado con los datos de datos.js).
-    // Ahora se calcula con las tareas que han llegado del JSON.
     if (resumen) {
         resumen.textContent = `Hay ${coleccion.length} tareas (${formatearRecuento(contarPor(coleccion, "categoria"))}).`;
     }
@@ -94,7 +85,6 @@ function pintar(coleccion) {
     if (mensaje) mensaje.hidden = coleccion.length !== 0 || tareas.length === 0;
 }
 
-// --- FILTRADO ---
 function obtenerVisibles() {
     const texto = document.querySelector("#filtro")?.value.trim() ?? "";
     const prioridad = document.querySelector("#filtroPrioridad")?.value ?? "";
@@ -105,7 +95,6 @@ function obtenerVisibles() {
         .filter(t => !estado || t.estado === estado);
 }
 
-// --- COOKIES ---
 function guardarCookie(nombre, valor, dias) {
     const segundos = dias * 24 * 60 * 60;
     document.cookie = `${nombre}=${encodeURIComponent(valor)}; max-age=${segundos}; path=/; SameSite=Lax`;
@@ -120,9 +109,7 @@ function leerCookie(nombre) {
     return null;
 }
 
-// --- ACTUALIZAR ---
 function actualizar() {
-    // B3: los datos aún no han llegado
     if (!datosCargados) {
         return;
     }
@@ -138,7 +125,6 @@ function elegirOrden(nuevo) {
     actualizar();
 }
 
-// --- FORMULARIO ---
 function mostrarAviso(texto, tipo) {
     const aviso = document.querySelector("#aviso");
     if (!aviso) return;
@@ -149,7 +135,6 @@ function mostrarAviso(texto, tipo) {
 function manejarFormulario(evento) {
     evento.preventDefault();
 
-    // B3: aún no se pueden añadir tareas
     if (!datosCargados) {
         return;
     }
@@ -175,7 +160,6 @@ function manejarFormulario(evento) {
         return;
     }
 
-    // Se crea la instancia; si el setter lanza un error, se muestra como aviso
     let nueva;
     try {
         nueva = new Tarea({
@@ -186,7 +170,6 @@ function manejarFormulario(evento) {
             prioridad: form.elements.prioridad.value,
             estado: form.elements.estado.value,
             responsable,
-            // El tiempo solo se envía si se ha rellenado
             ...(tiempo ? { tiempo: Number(tiempo) } : {})
         });
     } catch (error) {
@@ -204,46 +187,63 @@ function manejarFormulario(evento) {
     actualizar();
 }
 
-// --- B2: CARGA DE DATOS CON FETCH ---
-function cargarDatos() {
-    fetch("datos/tareas.json") // ruta relativa al HTML
-        .then((respuesta) => {
-            if (!respuesta.ok) {
-                throw new Error(`No se pudo cargar tareas.json (HTTP ${respuesta.status})`);
-            }
-            return respuesta.json();
-        })
-        .then((lista) => {
-            // Convertimos cada objeto del JSON en una instancia de Tarea
-            tareas.length = 0;
-            for (const datos of lista) {
-                tareas.push(new Tarea(datos));
-            }
-            datosCargados = true;
-            actualizar(); // pinta cuando han llegado los datos
-        })
-        .catch((error) => console.error(error));
+async function cargarTareas() {
+    const respuesta = await fetch("datos/tareas.json");
+    if (!respuesta.ok) {
+        throw new Error("Error " + respuesta.status);
+    }
+    return await respuesta.json();
 }
 
-// --- INICIALIZACIÓN ---
+function obtenerEstadoCarga() {
+    let estadoCarga = document.querySelector("#estadoCarga");
+    if (!estadoCarga) {
+        estadoCarga = document.createElement("p");
+        estadoCarga.id = "estadoCarga";
+        const contenedor = document.querySelector("#contenedor");
+        if (contenedor) {
+            contenedor.before(estadoCarga);
+        } else {
+            document.body.prepend(estadoCarga);
+        }
+    }
+    return estadoCarga;
+}
+
+async function iniciar() {
+    const estadoCarga = obtenerEstadoCarga();
+    estadoCarga.textContent = "Cargando tareas .....";
+
+    try {
+        const lista = await cargarTareas();
+
+        tareas.length = 0;
+        for (const datos of lista) {
+            tareas.push(new Tarea(datos));
+        }
+
+        datosCargados = true;
+        estadoCarga.textContent = "";
+        actualizar();
+    } catch (error) {
+        console.error(error);
+        estadoCarga.textContent = "No se pudieron cargar las tareas.";
+    }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
-    // Botones de ordenación
     document.querySelector("#ordenNombre")?.addEventListener("click", () => elegirOrden("nombre"));
     document.querySelector("#ordenTiempo")?.addEventListener("click", () => elegirOrden("tiempo"));
     document.querySelector("#ordenFecha")?.addEventListener("click", () => elegirOrden("fecha"));
 
-    // Buscador y filtros
     document.querySelector("#filtro")?.addEventListener("input", actualizar);
     document.querySelector("#filtroPrioridad")?.addEventListener("change", actualizar);
     document.querySelector("#filtroEstado")?.addEventListener("change", actualizar);
 
-    // Formulario
     document.querySelector("#formTarea")?.addEventListener("submit", manejarFormulario);
 
-    // Recuperar cookie
     const ordenGuardado = leerCookie("orden");
     criterio = ["nombre", "tiempo", "fecha"].includes(ordenGuardado) ? ordenGuardado : "nombre";
 
-    // Ya no se pinta aquí: se pinta cuando llegan los datos (B2)
-    cargarDatos();
+    iniciar();
 });

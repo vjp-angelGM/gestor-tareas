@@ -19,3 +19,4 @@ Aplicación de gestión de tareas desarrollada en JavaScript. Permite registrar,
 - Añadido de getter y setter
 - Aplicar herencia y creación de nuevo fichero llamado gestor_tareas.js en el que se aplica 
 - Añadido de la función estadísticas 
+- Añadido de async/await y try/catch mientras el fichero llega 
